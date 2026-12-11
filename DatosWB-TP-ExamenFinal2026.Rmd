@@ -1,0 +1,324 @@
+---
+title: "TP Final - Integración de la materia"
+output: 
+  html_notebook: 
+    toc: true
+---
+
+# Estudiante: SuNombre
+
+Guarde el archivo con el siguiente formato (TPFinal-Integracion-SuNombreApellido.Rmd). Si hace referencia a archivos externos ubíquelos en la misma carpeta que el Notebook y envíelos juntos.
+
+## Datos
+
+Se usará en este trabajo datos del World Bankc, para eso primero deberá obtener los datos en línea. Al final de estas consignas hay una serie de scripts que le permitirán obtenerlos y pueden usarse tal cual están. También puede modificarlos si le parece conveniente.  
+
+Elegí estos datos porque es una base de datos muy utilizada y analizada mundialmente y los datos son contínuamente actualizados. Es información que muchos profesionales usan para contextualizar problemas de escala global y por lo tanto es bueno conocer la herramienta.
+
+## Requerimientos de análisis
+
+Es necesario que realice al menos una prueba de hipótesis, una tabla de contingencia, un ANOVA de dos factores y una Regresión.
+
+Realice un análisis descriptivo de sus datos calculando las medidas de tendencia central y dispersión que crea convenientes. Elabore los gráficos necesarios para comprender sus datos y el problema a analizar.
+
+Utilice los métodos estudiados en este curso para analizar los datos e interprételos estadísticamente y en relación al problema en estudio.
+
+## Cuestiones que todo análisis correcto debe considerar:
+
+-   Identificar la poblacion, la muestra, la unidad muestral y las variables aleatorias consideradas.
+-   Describir los datos obtenidos lo más ámpliamente posible (gráficos, tablas, índices, etc.).
+-   Formular hipótesis estadísticas apropiadas para tomar la decisión en cuestión.
+-   Enunciar el significado de cada hipótesis en términos del fenómeno de interés.
+-   Seleccionar un nivel de significación apropiado. ¿Qué implica el valor elegido?
+-   Verificar los supuestos de todos los análisis que realice.
+-   Calcular el valor-p. ¿Qué probabilidad representa?
+-   Construir intervalos de confianza para sus estimaciones. Interpretarlos.
+-   Concluir y explicar la conclusión en términos del fenómeno de interés.
+-   ċQué supuestos adicionales (no estadísticos) condicionan la validez de las inferencias realizadas?
+-   ¿A qué población se extiende la inferencia realizada?
+-   Al menos una conclusión final.
+
+Paquetes que deberá usar:
+La familia de  Tydiverse (dplyr, tibble, readr, tidyr, lubridate, purrr, ggplot2).
+
+---------------
+
+# Obtener los datos del World Bank.
+
+## Paquetes Necesarios
+
+```{r}
+library(WDI)
+library(dplyr)
+library(readr)
+```
+
+## ¿Qué haremos?
+
+Descarga indicadores del Banco Mundial (paquete WDI) y arma un dataset de corte transversal (un anio, un pais por fila) listo para el TP, mas un panel pais x anio para pruebas pareadas.
+
+Salidas (en el directorio de trabajo):
+
+-   datos_tp_bm.csv   -> corte transversal (el que se usa en el TP)
+-   panel_tp_bm.csv   -> panel pais x anio
+-   wdi_crudo.rds     -> cache de la descarga
+
+Crea un dataset crudo con todos los datos y como hay algunas categorías con muchos datos faltantes limpia las variables disponibles de acuerdo al MIN_PAISES que elija.
+
+Hay variables que se tienen cada varios años (gini y pobreza_extrema), para eso se selecciona el último dato disponible.
+
+
+## Seleccionar variables y años a descargar
+
+```{r}
+# ---- 1. Parametros (editables) ---------------------------------------
+ANIO_INICIO <- 2000
+ANIO_FIN    <- 2024
+ANIO_CORTE  <- NA    # NA = el script elige el anio con mas paises completos;
+                     # o fijalo a mano, por ejemplo 2022
+
+MIN_PAISES       <- 120  # tamano minimo de muestra aceptable para exigir una
+                         # variable candidata como "completa"
+VENTANA_ENCUESTA <- 8    # Gini y pobreza: se toma el ultimo valor disponible
+                         # dentro de los ultimos N anios previos al corte
+
+# nombre_en_el_dataset = "codigo del indicador en el Banco Mundial"
+indicadores <- c(
+  # --- base (siempre completas) ---
+  esperanza_vida  = "SP.DYN.LE00.IN",       # esperanza de vida al nacer (anios)
+  pib_pc          = "NY.GDP.PCAP.PP.KD",    # PBI per capita, PPA (USD constantes)
+  poblacion       = "SP.POP.TOTL",          # poblacion total
+  fecundidad      = "SP.DYN.TFRT.IN",       # hijos por mujer
+  mort_menores5   = "SH.DYN.MORT",          # mortalidad < 5 anios (por 1000 nac.)
+  urbanizacion    = "SP.URB.TOTL.IN.ZS",    # % poblacion urbana
+  # --- candidatas a "completas" (se exigen si la muestra no cae de MIN_PAISES) ---
+  internet        = "IT.NET.USER.ZS",       # % de poblacion que usa internet
+  desempleo       = "SL.UEM.TOTL.ZS",       # desempleo, estimacion OIT (% fuerza laboral)
+  matricula_sec   = "SE.SEC.ENRR",          # matricula secundaria bruta (%); puede superar 100
+  # --- siempre con NA (para practicar su tratamiento) ---
+  gasto_salud_pib = "SH.XPD.CHEX.GD.ZS",    # gasto en salud (% del PBI)
+  # --- de encuesta: pocos anios por pais ---
+  gini            = "SI.POV.GINI",          # Gini (0-100), no estrictamente comparable
+  pobreza_extrema = "SI.POV.DDAY"           # % bajo la linea internacional de pobreza
+                                            # (hoy USD 3,00/dia, PPA 2021; antes USD 2,15)
+)
+
+vars_base       <- c("esperanza_vida", "pib_pc", "poblacion",
+                     "fecundidad", "mort_menores5", "urbanizacion")
+vars_candidatas <- c("internet", "desempleo", "matricula_sec")
+vars_encuesta   <- c("gini", "pobreza_extrema")
+```
+
+## Conectar con api WorldBank y descargar datos
+
+```{r}
+# ---- 2. Descarga (con cache) -----------------------------------------
+archivo_cache <- "wdi_crudo.rds"
+
+cache_valido <- function(x) {
+  all(names(indicadores) %in% names(x)) &&
+    min(x$year, na.rm = TRUE) <= ANIO_INICIO &&
+    max(x$year, na.rm = TRUE) >= ANIO_FIN
+}
+
+crudo <- NULL
+if (file.exists(archivo_cache)) {
+  crudo <- readRDS(archivo_cache)
+  if (!cache_valido(crudo)) {
+    message("El cache no coincide con los indicadores o anios pedidos: ",
+            "se vuelve a descargar.")
+    crudo <- NULL
+  } else {
+    message("Usando cache local: ", archivo_cache,
+            " (borralo para forzar una nueva descarga)")
+  }
+}
+
+if (is.null(crudo)) {
+  message("Descargando desde la API del Banco Mundial (puede tardar un rato)...")
+  crudo <- WDI(
+    country   = "all",
+    indicator = indicadores,
+    start     = ANIO_INICIO,
+    end       = ANIO_FIN,
+    extra     = TRUE          # agrega region, income, iso3c, etc.
+  )
+  saveRDS(crudo, archivo_cache)
+}
+```
+
+## Descarta una columna porque es una agrupación que ya no se usa.
+
+```{r}
+# ---- 3. Quedarse solo con paises (sin agregados regionales) ----------
+# El Banco Mundial mezcla paises con agregados ("World", "Euro area", etc.)
+# que tienen region == "Aggregates".
+panel <- crudo |>
+  filter(!is.na(region), region != "Aggregates")
+```
+
+## Calcula la cobertura de los datos debido a los NA's.
+
+```{r}
+# ---- 4. Cobertura por anio y eleccion del anio de corte --------------
+vars_deseadas <- c(vars_base, vars_candidatas)
+
+cobertura <- panel |>
+  group_by(year) |>
+  summarise(
+    across(all_of(vars_deseadas), ~ sum(!is.na(.x))),
+    completos_base  = sum(complete.cases(across(all_of(vars_base)))),
+    completos_todas = sum(complete.cases(across(all_of(vars_deseadas)))),
+    .groups = "drop"
+  )
+
+cat("\n--- Cobertura por anio: paises con dato en cada indicador ---\n")
+cat("(ultimos 10 anios; 'completos_todas' = base + candidatas)\n")
+print(as.data.frame(tail(cobertura, 10)), row.names = FALSE)
+
+if (is.na(ANIO_CORTE)) {
+  mejores <- cobertura$year[cobertura$completos_todas == max(cobertura$completos_todas)]
+  ANIO_CORTE <- max(mejores)
+  message("\nAnio de corte elegido automaticamente: ", ANIO_CORTE)
+} else {
+  message("\nAnio de corte fijado por el usuario: ", ANIO_CORTE)
+}
+
+panel_corte <- panel |> filter(year == ANIO_CORTE)
+```
+
+## Algunas variables se exigen completas (sin NA's)
+
+```{r}
+# ---- 5. Que variables se exigen completas ----------------------------
+# Se parte de la base y se suma cada candidata solo si la muestra
+# resultante sigue siendo >= MIN_PAISES.
+vars_nucleo <- vars_base
+cat("\n--- Evaluacion de variables candidatas (anio ", ANIO_CORTE, ") ---\n", sep = "")
+cat("Paises completos solo con la base:",
+    sum(complete.cases(panel_corte[, vars_nucleo])), "\n")
+
+for (v in vars_candidatas) {
+  n_con <- sum(complete.cases(panel_corte[, c(vars_nucleo, v)]))
+  if (n_con >= MIN_PAISES) {
+    vars_nucleo <- c(vars_nucleo, v)
+    cat(sprintf("  + %-15s se exige completa  (muestra resultante: %d)\n", v, n_con))
+  } else {
+    cat(sprintf("  - %-15s queda opcional    (exigirla dejaria %d < %d)\n",
+                v, n_con, MIN_PAISES))
+  }
+}
+
+vars_opcionales <- setdiff(c(vars_candidatas, "gasto_salud_pib"), vars_nucleo)
+cat("\nExigidas completas:", paste(vars_nucleo, collapse = ", "), "\n")
+cat("Con NA permitidos :", paste(c(vars_opcionales, vars_encuesta), collapse = ", "), "\n")
+```
+
+## Las variables Gini y pobreza tienen dato en pocos años, hay que tratarlos diferente. Esta función busca el valor más reciente y guarda el año también.
+
+```{r}
+# ---- 6. Ultimo valor disponible para indicadores de encuesta ---------
+# Gini y pobreza existen solo en anios de encuesta, asi que se toma el valor
+# mas reciente dentro de la ventana y se registra de que anio es.
+ultimo_valor <- function(panel, var, anio_corte, ventana) {
+  panel |>
+    filter(year <= anio_corte,
+           year >= anio_corte - ventana,
+           !is.na(.data[[var]])) |>
+    arrange(iso3c, desc(year)) |>
+    group_by(iso3c) |>
+    slice(1) |>
+    ungroup() |>
+    transmute(iso3c,
+              !!var := .data[[var]],
+              !!paste0(var, "_anio") := year)
+}
+```
+
+## Se crea un dataset "datos" para agrupar variables categóricas en menos categorías y para el año con más datos (ANIO_CORTE). Usa la función anterior.
+
+```{r}
+# ---- 7. Dataset de corte transversal ---------------------------------
+niveles_ingreso <- c("Low income", "Lower middle income",
+                     "Upper middle income", "High income")
+
+datos <- panel_corte |>
+  filter(if_all(all_of(vars_nucleo), ~ !is.na(.x))) |>
+  select(-any_of(vars_encuesta)) |>
+  mutate(
+    # Categoricas
+    grupo_ingreso = factor(income, levels = niveles_ingreso, ordered = TRUE),
+    ingreso_2     = factor(if_else(income == "High income", "Alto", "No alto"),
+                           levels = c("No alto", "Alto")),
+    region        = factor(region),
+    cat_esperanza = cut(esperanza_vida,
+                        breaks = c(-Inf, 65, 75, Inf), right = FALSE,
+                        labels = c("Baja (<65)", "Media (65-75)", "Alta (>=75)")),
+    mort_alta     = factor(if_else(mort_menores5 > median(mort_menores5),
+                                   "Alta", "Baja"),
+                           levels = c("Baja", "Alta")),
+    # Numericas derivadas
+    log_pib       = log(pib_pc),
+    pob_millones  = poblacion / 1e6
+  ) |>
+  filter(!is.na(grupo_ingreso))      # saca paises "Not classified"
+
+for (v in vars_encuesta) {
+  datos <- left_join(datos, ultimo_valor(panel, v, ANIO_CORTE, VENTANA_ENCUESTA),
+                     by = "iso3c")
+}
+
+datos <- datos |>
+  select(iso3c, pais = country, anio = year,
+         region, grupo_ingreso, ingreso_2,
+         esperanza_vida, cat_esperanza,
+         pib_pc, log_pib,
+         poblacion, pob_millones,
+         fecundidad, mort_menores5, mort_alta,
+         urbanizacion,
+         internet, desempleo, matricula_sec,
+         gasto_salud_pib,
+         gini, gini_anio,
+         pobreza_extrema, pobreza_extrema_anio) |>
+  arrange(pais)
+```
+
+## Crea dataset panel_tp, para eso cruza "panel"con el dataframe "datos", creado antes.
+
+```{r}
+# ---- 8. Panel (para pruebas pareadas: mismo pais en dos momentos) ----
+panel_tp <- panel |>
+  filter(iso3c %in% datos$iso3c) |>
+  select(iso3c, pais = country, anio = year, region, income,
+         all_of(names(indicadores)))
+```
+
+## Guarda los datos en .csv
+
+```{r}
+# ---- 9. Guardar ------------------------------------------------------
+write_csv(datos,    "datos_tp_bm.csv")
+write_csv(panel_tp, "panel_tp_bm.csv")
+```
+
+## Datos faltantes.
+
+gasto_salud_pib, gini, pobreza_extrema (y las candidatas que no llegaron a MIN_PAISES)
+
+
+## Para cargar los datos se usa:
+
+```{r}
+# Listo. Cargalo en R con:
+datos <- readr::read_csv('datos_tp_bm.csv')
+datos <- datos |> dplyr::mutate(
+  region = factor(region),
+  ingreso_2 = factor(ingreso_2, levels = c('No alto', 'Alto')),
+  grupo_ingreso = factor(grupo_ingreso, ordered = TRUE,
+                         levels = c('Low income', 'Lower middle income', 'Upper middle income', 'High income')))
+```
+
+```{r}
+panel <- readr::read_csv('panel_tp_bm.csv')
+```
+

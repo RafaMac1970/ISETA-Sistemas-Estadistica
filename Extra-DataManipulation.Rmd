@@ -1,0 +1,159 @@
+---
+title: "Extra - Data manipulation"
+output: 
+  html_notebook: 
+    toc: true
+---
+
+# Seleccion y filtros con índices
+
+```{r}
+
+```
+
+
+# dplyr
+
+Referencia oficial <https://dplyr.tidyverse.org/>
+
+-   mutate() agrega variables que son función de variables existentes
+
+-   select() elige variables por sus nombres.
+
+-   filter() elige casos basado en sus valores.
+
+-   summarise() reduce muchos valores a uno solo.
+
+-   arrange() cambia el orden de las filas.
+
+Cada una de estas funciones tiene muchos parámetros y lógicas para especializar la función básica. Aquí veremos sólo algunos usos simples.
+
+```{r}
+library(dplyr)
+```
+
+## mutate()
+
+```{r}
+as_tibble(iris) %>% mutate(ALPetalos = iris$Petal.Width/iris$Petal.Length, ALSepalos = iris$Sepal.Width/iris$Sepal.Length)
+```
+
+## select()
+
+Tiene muchas variantes para seleccionar columnas por patrones en sus nombres, condiciones y especialmente con un where(), que selecciona las columnas que evalúan TRUE.
+
+```{r}
+as_tibble(iris) %>% select(Petal.Length)
+as_tibble(iris) %>% select(where(~ is.numeric(.x) && mean(.x) > 3.5))
+```
+
+## filter()
+
+```{r}
+as_tibble(iris) %>% filter(Sepal.Length < 5.2  & Species == "versicolor")
+```
+
+## summarise() - reframe()
+
+En general se usa summarise(), pero en algunos casos más complejos es necessario usar reframe(). Hay funciones que devuelven más de un valor y por lo tanto genera más de una fila por grupo, en esos casos summarise() falla y debe usarse reframe().
+
+```{r}
+mtcars %>%
+  summarise(mean = mean(disp), n = n())
+```
+
+
+Es particularmente útil usarlo junto a group_by()
+
+```{r}
+mtcars %>%
+  group_by(cyl) %>%
+  summarise(mean = mean(disp), n = n())
+```
+
+
+## arrange()
+
+ordena las filas en orden creciente (o decreciente cn desc() ) de las variables especificadas. Los ordenamientos son anidados en el orden de variables especificados. En el siguiente caso primero ordena por cantidad de cilindros (cyl) y los vehículos con la misma cantidad de cilindros se ordenan en orden decreciente de acuerdo al peso (wt).
+
+```{r}
+mtcars %>% arrange(cyl, desc(wt))
+```
+
+# tidyr
+
+Referencia oficial <https://tidyr.tidyverse.org/>
+
+Las funciones de tidyr se ordenan en 5 categorías:
+
+-   "Pivotar" convierte tibbles entre formas largas o anchas. pivot_longer() y pivot_wider(). Ver vignette("pivot") para más detalles.
+
+-   "Hacer rectángulos" transforma listas muy anidadas en tibles con formato Tidy. Es particularmente útil con archivos como JSON. Ver unnest_longer(), unnest_wider(), hoist(). vignette("rectangle") para más detalles.
+
+-   "Anidar y desanidar". nest() convierte datos agrupados en datos anidados en una sola fila y unnest() hace lo contrario. Ver vignette("nest") para más detalles.
+
+-   "Separar y combinar columnas de texto". Use separate_wider_delim(), separate_wider_position(), y separate_wider_regex() para convertir una columna de texto en varias columnas; y use unite() para combinar varias columnas en una sola de texto.
+
+-   "Valores ausentes". Hacer valores ausentes explícitos (NA) con complete(); lo opuesto con drop_na(); reemplace valores ausentes con próximo/anterior con fill(), o con un valor determinado usando replace_na().
+
+```{r}
+library(tidyr)
+```
+
+Mostraremos aquí algunas funciones, las de uso más frecuentemente.
+
+## pivot_longer()
+
+```{r}
+iris # miremos la estructura inicial de los datos
+variables <- variable.names(iris)[1:4]
+iris %>%
+  mutate(idFlower = row_number()) %>% # Para no perder la identidad de cada flor que está representada en cada fila, nombramos las filas primero.
+  pivot_longer(variables, names_to = "Variable", values_to = "Magnitude") # Reorganizamos a estructura Tidy
+```
+
+## separate_wider_delim()
+
+```{r}
+variables <- variable.names(iris)[1:4]
+irisTidy <- iris %>%
+  mutate(idFlower = row_number()) %>% 
+  pivot_longer(variables, names_to = "Variable", values_to = "Magnitude") %>%
+  separate_wider_delim(Variable, delim = ".", names = c("FloralPart", "Dimension"))
+irisTidy
+```
+
+## unite()
+
+```{r}
+irisTidy %>% unite(Variable, c("FloralPart", "Dimension"), sep = ".")
+```
+
+## pivot_wider()
+
+```{r}
+irisTidy %>% 
+  unite(Variable, c("FloralPart", "Dimension"), sep = ".")  %>% 
+  pivot_wider(names_from = Variable, values_from = Magnitude)
+```
+
+## unnest() significa desanidar
+
+Si perdieramos la identidad de cada flor (si no hicieramos el mutate(idFlower = row_number()) del inicio), a esta altura tendríamos in tibble anidado como el siguiente.
+
+```{r}
+irisTidy %>% 
+  select(- idFlower) %>% 
+  unite(Variable, c("FloralPart", "Dimension"), sep = ".")  %>% 
+  pivot_wider(names_from = Variable, values_from = Magnitude)
+```
+
+Para resolver eso hacemos unnest()
+
+```{r}
+irisTidy %>%  
+  select(- idFlower) %>% 
+  unite(Variable, c("FloralPart", "Dimension"), sep = ".")  %>% 
+  pivot_wider(names_from = Variable, values_from = Magnitude) %>% unnest()
+```
+

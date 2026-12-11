@@ -3,18 +3,17 @@ title: "Simulaciones Montecarlo (mc2D)"
 output: html_notebook
 ---
 
-Tomado de la ayuda de mc2d. Leer el .pdf 
-
-
-```{r}
-help(mc2d)
-```
-
 ```{r}
 library(mc2d)
 library(fitdistrplus)
 # set.seed(666)
 # options("width"=90,"digits"=3)
+```
+
+Tomado de la ayuda de mc2d. Leer el .pdf 
+
+```{r}
+help(mc2d)
 ```
 
 # Simulaciones Montecarlo
@@ -23,7 +22,7 @@ Son simulaciones donde al menos en una variable de la simulación hay azar. Esto
 
 De acuerdo con las recomendaciones internacionales, una Evaluación Cuantitativa de Riesgos (QRA, por sus siglas en inglés) debe reflejar la variabilidad en el riesgo y tener en cuenta la incertidumbre asociada con la estimación del riesgo. La variabilidad representa, por ejemplo, la heterogeneidad temporal, geográfica y/o individual del riesgo para una población dada. La incertidumbre se entiende como derivada de una falta de conocimiento perfecto sobre la estructura del modelo QRA y los parámetros asociados.
 
-En la comunidad de riesgos de ingeniería, estos conceptos se denominan incertidumbre aleatoria para la variabilidad y incertidumbre epistémica para la incertidumbre. La distribución empírica del riesgo dentro de la población puede obtenerse a partir de la combinación matemática de distribuciones que reflejen la variabilidad de los parámetros en la población.
+En la comunidad de riesgos de ingeniería, estos conceptos se denominan incertidumbre aleatoria para la variabilidad e incertidumbre epistémica para la incertidumbre. La distribución empírica del riesgo dentro de la población puede obtenerse a partir de la combinación matemática de distribuciones que reflejen la variabilidad de los parámetros en la población.
 
 En una simulación de Monte Carlo bidimensional (o de segundo orden) se superpone la incertidumbre en las estimaciones de riesgo derivada a la incertidumbre de los parámetros. En una simulación de Monte Carlo bidimensional la variabilidad y la incertidumbre se muestrean por separado en la simulación.
 
@@ -60,8 +59,8 @@ El modelo se construye asumiendo que:
 -   El 2.7% de los consumidores cocinan su carne poco hecha, el 37.3% mediana y el 60.0% bien hecha.
 -   La inactivación bacteriana "i" está asociada con estas prácticas de cocción:
     -   No hay inactivación para la cocción poco hecha.
-    -   1/5 de las bacterias sobrevivientes para una cocción mediana.
-    -   1/50 de las bacterias sobrevivientes para una cocción bien hecha.
+    -   1/5 de las bacterias sobreviven para una cocción mediana.
+    -   1/50 de las bacterias sobreviven para una cocción bien hecha.
 -   La variabilidad en los tamaños de porción de carne "s" para niños menores de 3 años se puede describir con una distribución gamma con parámetros: shape = 3.93, rate = 0.0806.
 -   La relación dosis-respuesta, que describe la probabilidad de enfermedad, P, según la dosis, es un modelo de una vez. Se asume que la probabilidad de enfermedad por vez, "r", es constante con r = 0.001.
 
